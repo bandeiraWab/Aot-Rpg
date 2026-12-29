@@ -647,39 +647,15 @@ function aventura(w){
  show(`<h1 class="c">Aventura</h1><button class="w" id="ms">📜 Missões</button><button class="w" id="inv">🎒 Inventário</button><button class="w" id="lj">🛒 Loja</button><button class="w" id="cm">🍙 Comida (${fome(w)}%)</button><button class="w" id="back">Voltar</button>`);
  nav(w,5);on('ms',()=>missoes(w));on('inv',()=>loja(w,true));on('lj',()=>loja(w));on('cm',()=>comida(w));on('back',()=>mapa(w));
 }
-function barraAot(w,fim){
- const z=Math.max(4,Math.min(30,11+((w.pj.attr['Pontaria']??10)-10)*1.5)),c=Math.max(2,z/4);
- m.insertAdjacentHTML('beforeend',`<div class="card"><b>Teste de Pontaria</b><p class="s" id="jt">Pare no meio. Verde é sucesso, dourado é crítico.</p><div id="track"><b style="left:${50-z}%;width:${2*z}%"></b><i style="left:${50-c}%;width:${2*c}%"></i><u id="mk"></u></div><button class="w p" id="stop">PARAR</button></div>`);
+function barraAot(w,n,fim){
+ const z=Math.max(4,Math.min(30,11+((w.pj.attr[n]??10)-10)*1.5)),c=Math.max(2,z/4);
+ m.insertAdjacentHTML('beforeend',`<div class="card"><b>Teste de ${n}</b><p class="s" id="jt">Pare no meio. Verde é sucesso, dourado é crítico.</p><div id="track"><b style="left:${50-z}%;width:${2*z}%"></b><i style="left:${50-c}%;width:${2*c}%"></i><u id="mk"></u></div><button class="w p" id="stop">PARAR</button></div>`);
  const mk=document.getElementById('mk'),t0=performance.now();let pos=0,parou=false;
  const anda=t=>{if(parou||document.getElementById('mk')!==mk)return;const x=(Math.max(0,t-t0)/1400)%2;pos=100*(x>1?2-x:x);mk.style.left=pos+'%';requestAnimationFrame(anda)};
  requestAnimationFrame(anda);
  on('stop',()=>{if(parou)return;parou=true;const d=Math.abs(pos-50),q=d<=c?2:d<=z?1:0;document.getElementById('jt').textContent=['Falhou.','Sucesso!','Sucesso crítico!'][q];setTimeout(()=>{if(document.getElementById('mk')===mk)fim(q)},900)});
 }
-function jogoAot(w,marley,fim){
- if(marley)return barraAot(w,fim);
- const at=n=>(w.pj.attr[n]??10)-10;
- m.insertAdjacentHTML('beforeend',`<div class="card"><b>Caça à nuca</b><p class="s" id="jt">Toque para trocar de gancho e fugir das mãos. Quando a nuca surgir, deslize o dedo sobre ela.</p><div id="arena" style="position:relative;height:55vh;overflow:hidden;touch-action:none;user-select:none;background:linear-gradient(#4a5a6a,#2a1d14)"><span id="eu" style="position:absolute;font-size:34px;transform:translate(-50%,-50%)">🧍</span><span id="al" style="position:absolute;font-size:44px;transform:translate(-50%,-50%)"></span></div><button type="button" class="w p" id="ja">Começar</button></div>`);
- const g=i=>document.getElementById(i),a=g('arena'),eu=g('eu'),al=g('al'),jt=g('jt');
- const pos=(e,x,y)=>{e.style.left=x+'%';e.style.top=y+'%'};
- let ativo=false,t0=0,ant=0,y=25,dano=0,gas=100,mao=110,faixa=25,nuca=0,ini=null;
- pos(eu,20,y);
- const acaba=q=>{if(!ativo)return;ativo=false;jt.textContent=['Falhou.','Sucesso!','Sucesso crítico!'][q];setTimeout(()=>{if(g('arena')===a)fim(q)},900)};
- const passo=t=>{if(!ativo||g('arena')!==a)return;const dt=Math.min(50,t-ant);ant=t;const s=(t-t0)/1000;gas-=dt/250;
-  if(s<7){al.textContent='✋';mao-=dt*Math.max(.03,.055-at('Manobra 3D')*.006);pos(al,mao,faixa);
-   if(mao<22&&mao>14&&faixa===y){dano++;mao=10;if(dano>=2)return acaba(0)}
-   if(mao<-5){mao=110;faixa=Math.random()<.5?25:75}
-   jt.textContent=`Gás ${Math.max(0,gas|0)}%`;
-  }else{if(!nuca){nuca=s;jt.textContent='⚔️ A nuca! Deslize sobre ela!'}al.textContent='🎯';pos(al,60,50);
-   if(s-nuca>1.6+at('Lâminas')*.25)return acaba(0)}
-  if(gas<=0)return acaba(0);
-  requestAnimationFrame(passo)};
- const ponto=e=>{const r=a.getBoundingClientRect();return[(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100]};
- a.onpointerdown=e=>{if(!ativo)return;a.setPointerCapture(e.pointerId);ini=ponto(e)};
- a.onpointerup=e=>{if(!ativo||!ini)return;const f=ponto(e);
-  if(nuca){if(Math.hypot(f[0]-ini[0],f[1]-ini[1])>20&&Math.abs((f[0]+ini[0])/2-60)<20&&Math.abs((f[1]+ini[1])/2-50)<30)acaba(dano?1:2)}else{y=y===25?75:25;gas-=6;pos(eu,20,y)}
-  ini=null};
- g('ja').onclick=()=>{g('ja').remove();ativo=true;t0=ant=performance.now();a.scrollIntoView({block:'center'});requestAnimationFrame(passo)};
-}
+function jogoAot(w,marley,fim){barraAot(w,marley?'Pontaria':'Manobra 3D',fim)}
 const RIVAIS=[14,12,10,8,6,4],META=15;
 function disputaCtx(w){
  syncDisputa(w);
@@ -709,7 +685,7 @@ function mais(w){
  maisBase(w);
  if(!ehAot(w))return;
  const marley=w.pj.criacao?.lado==='Marley'&&w.pj.criacao.data!==850;
- m.insertAdjacentHTML('beforeend','<button type="button" class="w" id="treino">🎯 Treinar mini jogo</button>');
+ m.insertAdjacentHTML('beforeend','<button type="button" class="w" id="treino">🎯 Treinar na barrinha</button>');
  const k=w.pj.criacao;if(k&&!k.tita){m.insertAdjacentHTML('beforeend','<button type="button" class="w" id="disp">🏆 Disputa pelo Titã</button>');on('disp',()=>disputa(w))}
  on('treino',()=>{show('<h1>Treino</h1><button id="back">Voltar</button>');on('back',()=>mais(w));jogoAot(w,marley,()=>mais(w))});
 }
@@ -767,9 +743,6 @@ function ajustes(w){
  on('del',e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toque de novo para apagar';return}data.worlds=data.worlds.filter(x=>x.id!==w.id);save();apagarPonto(w.id);home()})
 }
 function minijogo(w,seguir){
- const marley=w.pj.criacao?.lado==='Marley'&&w.pj.criacao.data!==850;
- if(ehAot(w)&&!marley&&['Manobra 3D','Lâminas'].includes(w.pend.jogo.attr))return()=>jogoAot(w,marley,q=>{
-  w.pend.teste=`Teste de ${w.pend.jogo.attr}: ${['FALHA','SUCESSO','SUCESSO CRÍTICO'][q]}.`;w.xp=(w.xp||0)+Math.round([3,10,15][q]*({Lenta:.6,'Rápida':1.5}[w.ritmo]||1)*(1+tm(w,'xp')+bonus(w,'sabedoria')*.02));w.pend.crit=q===2;delete recursos(w).atord;aplicar(w,q>0);save();seguir()});
  const j=w.pend.jogo,h={facil:16,medio:11,dificil:7}[j.nivel]+(w.pj.attr[j.attr]-10)*1.5+({'Fácil':3,'Difícil':-3}[w.dif]||0)-(recursos(w).vida<40?4:0),z=Math.max(4,Math.min(30,h+vantagem(w))),c=Math.max(2,z/4),dur={facil:1800,medio:1400,dificil:1100}[j.nivel];
  m.insertAdjacentHTML('beforeend',`<div class="card"><b>Teste de ${j.attr}</b><p class="s">Pare no meio. Verde é sucesso, dourado é crítico.</p><div id="track"><b style="left:${50-z}%;width:${2*z}%"></b><i style="left:${50-c}%;width:${2*c}%"></i><u id="mk"></u></div><button class="w p" id="stop">PARAR</button></div>`);
  const mk=document.getElementById('mk'),t0=performance.now();let pos=0,fim=false;
