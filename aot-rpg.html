@@ -407,7 +407,23 @@ function mapa(w){
   on('ir',()=>{play(w);const t=document.getElementById('act');if(t)t.value=`Quero viajar para ${l[1]}${dias?` (cerca de ${dias} dias)`:''}.${r.length?` Sei do risco: ${r.join('; ')}.`:''}`})});
  if(eu&&w.mapa?.id!==aqui){w.mapa={id:aqui,local:semAcento(w.estado?.local)};save()}
 }
-function view(w){
+function syncDisputa(w){
+ const k=w.pj.criacao;if(!k||k.tita)return;
+ const txt=f=>String(f?.texto??f),f=(w.fatos||[]).find(f=>txt(f).startsWith('QUER O TITÃ ('));if(!f)return;
+ w.fatos.splice(w.fatos.indexOf(f),1);
+ const alvo=Object.keys(TITAS_HAB).find(t=>txt(f).startsWith('QUER O TITÃ ('+t+')'));
+ if(alvo&&w.pj.disputa?.alvo!==alvo&&(alvo!=='Martelo de Guerra'||w.pj.familia?.nome==='Tybur')){w.pj.disputa={alvo,nota:0};save()}
+}
+function view(w){viewBase(w);cartaoDisputa(w)}
+function cartaoDisputa(w){
+ if(!w?.pj||!ehAot(w))return;
+ syncDisputa(w);
+ const d=w.pj.disputa,k=w.pj.criacao;if(!d||!k||k.tita)return;
+ const pronta=d.nota>=META&&(k.lado==='Marley'||(w.fatos||[]).some(f=>String(f?.texto??f).startsWith('TITÃ DISPONÍVEL ('+d.alvo)));
+ m.insertAdjacentHTML('beforeend',`<div class="card"><b>🏆 ${esc(d.alvo)}: nota ${d.nota} de ${META}</b>${pronta?'<button type="button" class="w p" id="selh">Disputar a seleção</button>':''}</div>`);
+ if(pronta)on('selh',()=>disputa(w));
+}
+function viewBase(w){
   document.body.dataset.obra=obra(w);
  data.ult=w.id;save();
  const nova=(w.miss||[]).some(q=>q.status==='oferta')?' (nova)':'';
@@ -453,6 +469,7 @@ function registrar(w,n){
 const limpa=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function evoluir(w){
  const p=w.pend;if(!p?.ok)return;
+ const D='Domínio do Titã';if(w.pj.attr[D]!=null&&/transform|meu tit[ãa]|endurec|regener/i.test(p.acao))w.pj.attr[D]=Math.min(30,w.pj.attr[D]+(p.crit?2:1));
  const l=w.tec||[],a=limpa(p.acao);
  const t=l.find(y=>limpa(y.nome)===limpa(p.tec))||l.filter(y=>a.includes(limpa(y.nome))).sort((x,y)=>y.nome.length-x.nome.length)[0];
  if(!t)return;
@@ -499,8 +516,22 @@ function aotPerfil(t){
  };
  return perfis[tipo]||'Não atribua habilidades não observadas; use apenas capacidades demonstradas em cena.';
 }
+const TITAS_ESSENCIA={Fundador:'comanda titãs; uso pleno exige sangue real ou contato',Ataque:'combate e vontade de avançar; vislumbres de memórias de portadores',Colossal:'tamanho gigantesco, vapor e explosão na transformação',Blindado:'placas de blindagem e investida',Fêmea:'versatilidade, agilidade e endurecimento localizado',Bestial:'traços de animal e arremesso',Mandíbula:'pequeno e veloz, mandíbulas e garras que rompem quase tudo',Carroça:'quadrúpede, resistência e longa duração','Martelo de Guerra':'cria armas e estruturas endurecidas; controle remoto por cabo'};
+function formaTita(w){
+ const salvas=w.pj.formasTitan||[];
+ for(const f of w.fatos||[]){const t=String(f?.texto??f);if(t.startsWith('FORMA DO TITÃ')&&!salvas.includes(t))salvas.push(t)}
+ if(salvas.length)w.pj.formasTitan=salvas;
+ return '\nFORMA DOS TITÃS (vale para os nove): essência fixa de cada um: '+JSON.stringify(TITAS_ESSENCIA)+'. A forma muda conforme o portador. Ela é surpresa: nunca antecipe aparência nem dê prévia antes da primeira transformação do protagonista. Na primeira transformação com cada Titã, mantenha a essência e crie uma forma única a partir das escolhas: aparência, personalidade, motivação, atributos, família ('+JSON.stringify([w.pj.aparencia||w.pj.desc,w.pj.attr])+') e, com mais peso, as atitudes dele na história. Variação rara (asas, pelagem etc.) só com causa na história, como fluido ingerido. Descreva a cena com o raio e a revelação, e registre em fatos uma única frase começando com "FORMA DO TITÃ (nome do Titã):". Formas já reveladas, que não mudam: '+(salvas.join(' | ')||'nenhuma');
+}
+const TITAS_HAB={Fundador:['sentir titãs próximos','comandar titãs (exige sangue real ou contato)'],Ataque:['fúria de combate','vislumbrar memórias futuras de portadores'],Colossal:['explosão ao transformar','emissão contínua de vapor'],Blindado:['investida','soltar blindagem para ganhar velocidade'],Fêmea:['endurecimento localizado','grito que atrai titãs puros'],Bestial:['arremesso de rochas','grito que transforma e comanda (só com sangue real)'],Mandíbula:['salto e escalada','mordida que rompe cristal'],Carroça:['longa duração transformado','carregar equipamento e armas'],'Martelo de Guerra':['criar uma arma','controlar o titã de fora, pelo cabo']};
+function habTitas(w){
+ const D='Domínio do Titã',k=w.pj.criacao;
+ if(w.pj.formasTitan?.length&&k&&!k.attrs.includes(D)){k.attrs.push(D);w.pj.attr[D]=3;if(w.tema?.atributos&&!w.tema.atributos.includes(D))w.tema.atributos.push(D)}
+ const d=w.pj.attr[D]??3;
+ return '\nHABILIDADES DE TITÃ [começo, avançado]: '+JSON.stringify(TITAS_HAB)+'. Domínio atual do protagonista: '+d+'. Abaixo de 8 só as de começo, com risco de perder o controle; de 8 a 14 também técnicas intermediárias (endurecimento parcial se o Titã conseguir, regeneração direcionada); a avançada só a partir de 15. A forma revelada dá também UMA habilidade única coerente com as escolhas; inclua-a na mesma frase de FORMA DO TITÃ. Cada uso cansa; transformações seguidas levam à exaustão. O Domínio só sobe com treino e combates. Não revele habilidades antes de o personagem poder conhecê-las.';
+}
 function aotContext(w){
- if(!ehAot(w))return '';atributosAot(w);const k=w.pj.criacao,fr=regrasFamilia(w)+(k?'\nCRIAÇÃO E MUNDO ALTERNATIVO: '+JSON.stringify(k)+'\nAntes do ano '+k.data+' tudo ocorreu como no anime; depois, as ações do jogador podem mudar os acontecimentos. Registre em fatos cada mudança e suas consequências. Não revele o que o personagem não teria como saber (em Paradis, antes de 854, o mundo exterior é desconhecido). Sangue real: somente Fritz/Reiss; sem ele o Bestial não transforma pessoas com o grito. Titã só se obtém por sucessão e reduz a vida a 13 anos.':'');
+ if(!ehAot(w))return '';atributosAot(w);const k=w.pj.criacao,fr=disputaCtx(w)+formaTita(w)+habTitas(w)+regrasFamilia(w)+(k?'\nCRIAÇÃO E MUNDO ALTERNATIVO: '+JSON.stringify(k)+'\nAntes do ano '+k.data+' tudo ocorreu como no anime; depois, as ações do jogador podem mudar os acontecimentos. Registre em fatos cada mudança e suas consequências. Não revele o que o personagem não teria como saber (em Paradis, antes de 854, o mundo exterior é desconhecido). Sangue real: somente Fritz/Reiss; sem ele o Bestial não transforma pessoas com o grito. Titã só se obtém por sucessão e reduz a vida a 13 anos.':'');
  const a=aotEstado(w),t=aotAtivo(w),c=a.combate||{};
  const s=a.sobrevivencia||(a.sobrevivencia={}); const preparo={equipamento:{gas:c.gas??100,laminas:c.laminas||'afiadas',mecanismo:c.mecanismo||'normal',reserva:c.reserva||'sim'},sobrevivencia:{fadiga:s.fadiga??0,ferimentos:s.ferimentos||'Nenhum ferimento registrado',gravidade:s.gravidade||'nenhum',observacoes:s.observacoes||'',historico:(s.historico||[]).slice(-8),limites:s.fadiga>=80?'Exaustão severa: evitar manobras prolongadas, explosões repetidas de velocidade e esforço extremo.':s.fadiga>=50?'Fadiga elevada: reduzir duração e intensidade de ações físicas prolongadas.':s.fadiga>=25?'Fadiga moderada: esforço repetido começa a comprometer rendimento.':'Sem penalidade importante por fadiga registrada.'}};
  const regras='\n\nREGRAS ESPECÍFICAS DE ATTACK ON TITAN: em estado.local, comece pelo lugar do mapa onde o protagonista está agora (Montanhas, Muralha Sina, Muralha Rose, Muralha Maria, Shiganshina, Distrito de Trost, Distrito de Karanes, Distrito de Reiss, Floresta Gigante ou extremo sul) e só o mude quando ele realmente chegar. não existem aura, chakra, jutsus, pergaminhos de técnica nem barra de energia; custo é sempre 0; nunca envie um titã no campo oponente nem dê rank a titãs. trate titãs como organismos gigantes, não como humanos com uma barra de vida. Titãs puros normalmente perseguem humanos por impulso e não planejam táticas; anormais podem exibir padrões imprevisíveis. Somente portadores dos Nove Titãs demonstram inteligência e habilidades próprias. Considere altura, alcance, massa, inércia, terreno, obstáculos, velocidade, equilíbrio, ângulo de aproximação e visibilidade. A nuca é o ponto letal dos titãs puros; ferir braços, pernas ou olhos pode limitar movimentos, mas não equivale a matar. A regeneração exige tempo e pode ser afetada por dano extenso; não permita regeneração instantânea conveniente. O vapor e o calor de um corpo titânico podem dificultar aproximação. O equipamento de manobra tridimensional depende de ancoragem, gás, lâminas em boas condições, espaço e habilidade; não permita voo livre sem ponto de apoio. Não conceda vitória automática: avalie cada ação, risco, distância e oportunidade. Não use a ficha de oponente humano nem dano genérico de combate para determinar a morte de um titã. O jogador controla somente seu personagem. Preserve a continuidade do encontro ativo e não invente que o jogador atingiu a nuca sem descrever uma ação plausível.';
@@ -616,7 +647,79 @@ function aventura(w){
  show(`<h1 class="c">Aventura</h1><button class="w" id="ms">📜 Missões</button><button class="w" id="inv">🎒 Inventário</button><button class="w" id="lj">🛒 Loja</button><button class="w" id="cm">🍙 Comida (${fome(w)}%)</button><button class="w" id="back">Voltar</button>`);
  nav(w,5);on('ms',()=>missoes(w));on('inv',()=>loja(w,true));on('lj',()=>loja(w));on('cm',()=>comida(w));on('back',()=>mapa(w));
 }
+function jogoAot(w,marley,fim){
+ const at=n=>(w.pj.attr[n]??10)-10;
+ m.insertAdjacentHTML('beforeend',`<div class="card"><b>${marley?'Tiro de trincheira':'Caça à nuca'}</b><p class="s" id="jt">${marley?'Arraste para mirar e toque em Atirar. Acerte 3 com 5 balas. No aviso de FOGO, segure Abaixar.':'Toque para trocar de gancho e fugir das mãos. Quando a nuca surgir, deslize o dedo sobre ela.'}</p><div id="arena" style="position:relative;height:55vh;overflow:hidden;touch-action:none;user-select:none;background:linear-gradient(#4a5a6a,#2a1d14)"><span id="eu" style="position:absolute;font-size:34px;transform:translate(-50%,-50%)">${marley?'⌖':'🧍'}</span><span id="al" style="position:absolute;font-size:44px;transform:translate(-50%,-50%)"></span></div>${marley?'<div style="display:flex;gap:8px"><button type="button" id="ab">Abaixar</button><button type="button" id="at">Atirar</button></div>':''}<button type="button" class="w p" id="ja">Começar</button></div>`);
+ const g=i=>document.getElementById(i),a=g('arena'),eu=g('eu'),al=g('al'),jt=g('jt');
+ const pos=(e,x,y)=>{e.style.left=x+'%';e.style.top=y+'%'};
+ let on_=false,t0=0,ant=0,x=50,y=50,tx=75,ty=40,balas=5,acertos=0,dano=0,gas=100,baixo=false,mao=110,faixa=25,nuca=0,ini=null,tiro=0;
+ pos(eu,marley?50:20,marley?50:25);
+ const acaba=q=>{if(!on_)return;on_=false;jt.textContent=['Falhou.','Sucesso!','Sucesso crítico!'][q];setTimeout(()=>{if(g('arena')===a)fim(q)},900)};
+ const resultado=ok=>acaba(!ok?0:dano?1:2);
+ const passo=t=>{if(!on_||g('arena')!==a)return;const dt=Math.min(50,t-ant);ant=t;const s=(t-t0)/1000;
+  if(marley){
+   const vento=Math.max(.3,1.5-at('Sangue-frio')*.3);pos(eu,x+Math.sin(s*2.3)*vento*3,y+Math.cos(s*3.1)*vento*3);
+   al.textContent='🪖';pos(al,tx,ty);
+   const fase=s%4,fogo=fase>3;jt.textContent=fogo?'🔥 FOGO! Abaixe!':fase>2.2?'⚠️ Vão atirar...':`Balas ${balas}, acertos ${acertos}/3`;
+   if(!fogo)tiro=0;else if(fase>3.4&&!tiro){tiro=1;if(!baixo&&++dano>=2)return resultado(false)}
+   if(s>30)return resultado(false);
+  }else{
+   gas-=dt/250;
+   if(s<7){al.textContent='✋';mao-=dt*Math.max(.03,.055-at('Manobra 3D')*.006);pos(al,mao,faixa);
+    if(mao<22&&mao>14&&faixa===y){dano++;mao=10;if(dano>=2)return resultado(false)}
+    if(mao<-5){mao=110;faixa=Math.random()<.5?25:75}
+    jt.textContent=`Gás ${Math.max(0,gas|0)}%`;
+   }else{if(!nuca){nuca=s;jt.textContent='⚔️ A nuca! Deslize sobre ela!'}al.textContent='🎯';pos(al,60,50);
+    if(s-nuca>1.6+at('Lâminas')*.25)return resultado(false)}
+   if(gas<=0)return resultado(false);
+  }
+  requestAnimationFrame(passo)};
+ const ponto=e=>{const r=a.getBoundingClientRect();return[(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100]};
+ a.onpointerdown=e=>{if(!on_)return;a.setPointerCapture(e.pointerId);ini=ponto(e);if(marley)[x,y]=ini};
+ a.onpointermove=e=>{if(on_&&marley&&ini)[x,y]=ponto(e)};
+ a.onpointerup=e=>{if(!on_||!ini)return;const f=ponto(e),d=Math.hypot(f[0]-ini[0],f[1]-ini[1]);
+  if(!marley){if(nuca){const mx=(f[0]+ini[0])/2,my=(f[1]+ini[1])/2;if(d>20&&Math.abs(mx-60)<20&&Math.abs(my-50)<30)resultado(true)}else{y=y===25?75:25;gas-=6;pos(eu,20,y)}}
+  ini=null};
+ if(marley){const b=g('ab');b.onpointerdown=()=>baixo=true;b.onpointerup=b.onpointercancel=b.onpointerleave=()=>baixo=false;
+  g('at').onclick=()=>{if(!on_||baixo||!balas)return;balas--;const r=a.getBoundingClientRect(),p=eu.getBoundingClientRect(),q=al.getBoundingClientRect();
+   if(Math.hypot(p.x+p.width/2-q.x-q.width/2,p.y+p.height/2-q.y-q.height/2)<28+at('Pontaria')*5){acertos++;tx=15+Math.random()*70;ty=20+Math.random()*50}
+   if(acertos>=3)resultado(true);else if(!balas)resultado(false)}}
+ g('ja').onclick=()=>{g('ja').remove();if(!marley){y=25}on_=true;t0=ant=performance.now();a.scrollIntoView({block:'center'});requestAnimationFrame(passo)};
+}
+const RIVAIS=[14,12,10,8,6,4],META=15;
+function disputaCtx(w){
+ syncDisputa(w);
+ const d=w.pj.disputa,k=w.pj.criacao;if(!k||k.tita)return '';
+ const cena='\nDISPUTA NA HISTÓRIA: no treinamento de cadetes ou de candidatos a Guerreiro, mostre colegas rivais, instrutores, provas e a chance de herdar um Titã. Quando o protagonista declarar qual Titã quer, registre em fatos uma frase começando com "QUER O TITÃ (nome do Titã):" (Martelo de Guerra só se for Tybur). Não conceda o Titã na narração: a seleção do jogo decide.';
+ if(!d)return cena;
+ return cena+'\nDISPUTA PELO TITÃ: o protagonista quer o Titã '+d.alvo+' e tem nota '+d.nota+' de '+META+' no treinamento, competindo com colegas. Não conceda o Titã na narração: a herança é decidida pela seleção do jogo.'+(k?.lado==='Paradis'?' Quando a história tiver de forma plausível esse Titã disponível para sucessão, registre em fatos uma frase começando com "TITÃ DISPONÍVEL ('+d.alvo+'):".':'');
+}
+function disputa(w){
+ const k=w.pj.criacao,d=w.pj.disputa;
+ show(`<h1>Disputa pelo Titã</h1><div class="card" id="dc"></div><button id="back">Voltar</button>`);on('back',()=>mais(w));
+ const dc=document.getElementById('dc');
+ if(!d){
+  const lista=Object.keys(TITAS_HAB).filter(t=>t!=='Martelo de Guerra'||w.pj.familia?.nome==='Tybur');
+  dc.innerHTML='<p>Qual Titã você quer?</p>'+lista.map(t=>`<button type="button" class="w" data-t="${t}">${t}</button>`).join('');
+  dc.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{w.pj.disputa={alvo:b.dataset.t,nota:0};save();disputa(w)});return;
+ }
+ const pos=1+RIVAIS.filter(n=>n>=d.nota).length,livre=k.lado==='Marley'||(w.fatos||[]).some(f=>String(f?.texto??f).startsWith('TITÃ DISPONÍVEL ('+d.alvo));
+ dc.innerHTML=`<p>Titã desejado: <b>${esc(d.alvo)}</b></p><p>Nota: <b>${d.nota}</b> de ${META}. Posição: <b>${pos}º</b> de ${RIVAIS.length+1}.</p><p class="s">Vença testes na história para subir: sucesso vale 1, crítico vale 2.</p>${d.nota<META?'':livre?'<button type="button" class="w p" id="sel">Disputar a seleção</button>':'<p>Você está no topo. Aguarde a história abrir uma sucessão.</p>'}<button type="button" id="troca">Trocar de Titã</button>`;
+ on('troca',()=>{delete w.pj.disputa.alvo;w.pj.disputa=null;save();disputa(w)});
+ if(document.getElementById('sel'))on('sel',()=>{dc.innerHTML='<p>Prova final da seleção.</p>';jogoAot(w,k.lado==='Marley'&&k.data!==850,q=>{
+  if(!q){d.nota=10;save();alert('Você perdeu a seleção. Treine e tente de novo.');return disputa(w)}
+  const D='Domínio do Titã';k.tita=d.alvo;k.fimMaldicao='13 anos após a herança';if(!k.attrs.includes(D))k.attrs.push(D);w.pj.attr[D]=3;if(w.tema?.atributos&&!w.tema.atributos.includes(D))w.tema.atributos.push(D);
+  (w.fatos||(w.fatos=[])).push('O protagonista venceu a seleção e herdou o Titã '+d.alvo+' por sucessão; restam 13 anos de vida.');delete w.pj.disputa;save();alert('Você herdou o Titã '+d.alvo+'. A forma será revelada na primeira transformação.');mais(w)})});
+}
 function mais(w){
+ maisBase(w);
+ if(!ehAot(w))return;
+ const marley=w.pj.criacao?.lado==='Marley'&&w.pj.criacao.data!==850;
+ m.insertAdjacentHTML('beforeend','<button type="button" class="w" id="treino">🎯 Treinar mini jogo</button>');
+ const k=w.pj.criacao;if(k&&!k.tita){m.insertAdjacentHTML('beforeend','<button type="button" class="w" id="disp">🏆 Disputa pelo Titã</button>');on('disp',()=>disputa(w))}
+ on('treino',()=>{show('<h1>Treino</h1><button id="back">Voltar</button>');on('back',()=>mais(w));jogoAot(w,marley,()=>mais(w))});
+}
+function maisBase(w){
  const nova=(w.miss||[]).some(q=>q.status==='oferta')?' (nova)':'';
  const bt=(id,t)=>`<button id="${id}" style="margin:0">${t}</button>`,g=(t,x)=>`<h2 style="font-size:1.1rem;margin-top:14px">${t}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${x}</div>`;
  show(`<h1>${esc(w.nome)}</h1>${obra(w)==='aot'?g('Combate e sobrevivência',bt('titanes','🧟 Registro de Titãs')+bt('aotcombat','⚔️ Equipamento e condição')):''}${g('Registros',bt('mm','📖 Memórias')+bt('ix','📕 Índice')+bt('sb','🧠 Narrador'))}${g('Jogo',bt('aj','⚙️ Ajustes'))}`);
@@ -670,6 +773,9 @@ function ajustes(w){
  on('del',e=>{const b=e.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toque de novo para apagar';return}data.worlds=data.worlds.filter(x=>x.id!==w.id);save();apagarPonto(w.id);home()})
 }
 function minijogo(w,seguir){
+ const marley=w.pj.criacao?.lado==='Marley'&&w.pj.criacao.data!==850;
+ if(ehAot(w)&&(marley?['Pontaria','Sangue-frio']:['Manobra 3D','Lâminas']).includes(w.pend.jogo.attr))return()=>jogoAot(w,marley,q=>{
+  w.pend.teste=`Teste de ${w.pend.jogo.attr}: ${['FALHA','SUCESSO','SUCESSO CRÍTICO'][q]}.`;w.xp=(w.xp||0)+Math.round([3,10,15][q]*({Lenta:.6,'Rápida':1.5}[w.ritmo]||1)*(1+tm(w,'xp')+bonus(w,'sabedoria')*.02));w.pend.crit=q===2;delete recursos(w).atord;aplicar(w,q>0);save();seguir()});
  const j=w.pend.jogo,h={facil:16,medio:11,dificil:7}[j.nivel]+(w.pj.attr[j.attr]-10)*1.5+({'Fácil':3,'Difícil':-3}[w.dif]||0)-(recursos(w).vida<40?4:0),z=Math.max(4,Math.min(30,h+vantagem(w))),c=Math.max(2,z/4),dur={facil:1800,medio:1400,dificil:1100}[j.nivel];
  m.insertAdjacentHTML('beforeend',`<div class="card"><b>Teste de ${j.attr}</b><p class="s">Pare no meio. Verde é sucesso, dourado é crítico.</p><div id="track"><b style="left:${50-z}%;width:${2*z}%"></b><i style="left:${50-c}%;width:${2*c}%"></i><u id="mk"></u></div><button class="w p" id="stop">PARAR</button></div>`);
  const mk=document.getElementById('mk'),t0=performance.now();let pos=0,fim=false;
@@ -804,7 +910,7 @@ function alistar(){
  const el=i=>document.getElementById(i),um=l=>l[Math.random()*l.length|0];
  const marley=()=>s.lado==='Marley';
  const podeTita=()=>marley()&&s.data==='850';
- const attrs=()=>marley()?['Pontaria','Lealdade','Força','Fôlego','Sangue-frio','Estratégia']:[...ATTR['Titãs']];
+ const attrs=()=>marley()?[s.data==='850'?'Manobra 3D':'Pontaria','Lealdade','Força','Fôlego','Sangue-frio','Estratégia']:[...ATTR['Titãs']];
  const faixa=()=>s.data==='844'?[7,11]:s.data==='850'?[15,22]:[16,30];
  const papeis=()=>marley()?[s.data==='844'?'Candidato a Guerreiro':s.data==='850'?'Guerreiro enviado a Paradis':'Soldado na guerra']:s.data==='844'?['Criança em Shiganshina','Criança no interior']:s.data==='850'?['Cadete','Soldado']:['Soldado que conhece Marley'];
  const passos=()=>['Data','Lado','Família',...(podeTita()?['Titã']:[]),'Identidade','Aparência','Personalidade','Motivação','Atributos','Resumo'];
@@ -818,13 +924,13 @@ function alistar(){
   'Data':()=>op('data',['844','850','854'])+'<p class="s">844: antes da queda. 850: a luta por Trost. 854: o mundo revelado.</p>',
   'Lado':()=>`<div style="display:flex;gap:4px;width:98vw;margin-left:calc(50% - 49vw);height:92vh">${Object.entries(ARTE_LADOS).map(([v,[src,pos]])=>`<button type="button" data-k="lado" data-v="${v}" aria-pressed="${s.lado===v}" style="flex:${v==='Marley'?1.5:1};min-width:0;height:100%;margin:0;padding:0;position:relative;overflow:hidden;border:4px solid ${s.lado===v?'#ffc83d':'transparent'}"><img alt="" src="${src}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${pos}"><span style="position:absolute;left:0;right:0;bottom:0;padding:8px;background:#000b;color:#fff;font-weight:bold">${v==='Marley'?'Marley (eldianos)':'Paradis'}</span></button>`).join('')}</div>`+(s.lado?sel('papel','Situação inicial',papeis()):''),
   'Família':()=>{const pool=POOL[s.lado],livres=nomes(pool[0],pool[0][2]),g=local('aotrpg.sorteada'),t=pool.find(t=>nomes(t,t[2]).includes(g));
-   return `<button type="button" id="fsort">🎲 Sortear família (${sorteios()})</button><p class="s">${pool.map(t=>RARF[t[0]][0]+' '+t[1]+'%').join(', ')}. Comuns e original são livres.</p>`+op('famN',[...new Set([...livres,...(t&&t[0]?[g]:[]),'Original'])])+(s.famN==='Original'?inp('fn','Sobrenome')+inp('fh','História da família'):s.fam?cartaoFam(s.fam):'')},
+   return `<button type="button" id="fsort">🎲 Sortear família (${sorteios()})</button><p class="s">${pool.map(t=>RARF[t[0]][0]+' '+t[1]+'%').join(', ')}. Comuns e original são livres.</p><div id="roleta" aria-live="polite" style="display:none;text-align:center;font-size:32px;font-weight:bold;padding:16px;border:4px solid;border-radius:12px;overflow:hidden"></div><details><summary style="padding:10px">📜 Ver todas as famílias</summary>${pool.map(t=>`<p><b style="color:${RARF[t[0]][1]}">${RARF[t[0]][0]} (${t[1]}%):</b> ${nomes(t,t[2]).map(esc).join(', ')}</p>`).join('')}</details>`+`<p class="s">${local('aotrpg.cod.bandeira')?'🔓 Código Bandeira ativo: escolha qualquer família.':'🔒 Famílias raras: sorteie ou resgate o código de presente em Códigos.'}</p><div style="display:flex;flex-wrap:wrap;gap:8px">${[...pool.flatMap(t=>nomes(t,t[2])),'Original'].map(v=>{const travada=v!=='Original'&&v!==g&&!livres.includes(v)&&!local('aotrpg.cod.bandeira');return `<button type="button" data-k="famN" data-v="${esc(v)}" aria-pressed="${s.famN===v}" class="${s.famN===v?'p':''}" style="flex:1 1 140px;${travada?'opacity:.45':''}" ${travada?'disabled':''}>${travada?'🔒 ':''}${esc(v)}</button>`}).join('')}</div>`+(s.famN==='Original'?inp('fn','Sobrenome')+inp('fh','História da família'):s.fam?cartaoFam(s.fam):'')},
   'Titã':()=>op('tita',['Bestial','Carroça',...(s.fam.nome==='Tybur'?['Martelo de Guerra']:[])])+'<p class="s">Maldição: 13 anos de vida. Bestial só transforma com o grito se houver sangue real (Fritz/Reiss). Martelo: você se voluntaria no lugar de Lara e os Tybur perdem a proteção.</p>',
   'Identidade':()=>inp('nome','Primeiro nome')+'<button type="button" id="dado">🎲 Sortear nome</button>'+sel('genero','Gênero',['Masculino','Feminino','Outro'])+sel('idade','Idade',Array.from({length:faixa()[1]-faixa()[0]+1},(_,i)=>faixa()[0]+i)),
   'Aparência':()=>sel('alt','Altura',['Baixa','Média','Alta'])+sel('corpo','Corpo',['Magro','Atlético','Robusto'])+sel('cabelo','Cabelo',['Castanho','Preto','Loiro','Ruivo'])+sel('olhos','Olhos',['Castanhos','Azuis','Verdes','Cinzentos'])+inp('marca','Marca (cicatriz, sinal...)'),
   'Personalidade':()=>sel('qual','Qualidade',['Corajoso','Leal','Observador','Calmo','Perseverante'])+sel('def','Defeito',['Impulsivo','Orgulhoso','Medroso','Teimoso','Desconfiado']),
   'Motivação':()=>op('mot',marley()?['Libertar a família','Provar lealdade','Fugir do gueto','Restaurar Eldia']:['Vingança','Proteger alguém','Ver o mundo','Viver no interior']),
-  'Atributos':()=>`<p>Pontos restantes: <b>${10-gasto()}</b></p>`+attrs().map(a=>`<div style="display:flex;gap:8px;align-items:center"><span style="flex:1">${a}: ${10+(s.pts[a]||0)}</span><button type="button" data-a="${a}" data-d="-1" aria-label="Tirar de ${a}">−</button><button type="button" data-a="${a}" data-d="1" aria-label="Somar em ${a}">+</button></div>`).join('')+(s.tita?'<p>Domínio do Titã: 3 (cresce na história)</p>':''),
+  'Atributos':()=>`<p>Pontos restantes: <b>${10-gasto()}</b></p>`+attrs().map(a=>`<div style="display:grid;grid-template-columns:1fr 96px 96px;gap:8px;align-items:center"><span style="white-space:nowrap">${a}: ${10+(s.pts[a]||0)}</span><button type="button" data-a="${a}" data-d="-1" style="width:96px;min-width:0;margin:0;padding:6px" aria-label="Tirar de ${a}">−</button><button type="button" data-a="${a}" data-d="1" style="width:96px;min-width:0;margin:0;padding:6px" aria-label="Somar em ${a}">+</button></div>`).join('')+(s.tita?'<p>Domínio do Titã: 3 (cresce na história)</p>':''),
   'Resumo':()=>resumo().map(([a,b])=>`<p><b>${a}:</b> ${esc(b)}</p>`).join('')
  };
  function falta(n){
@@ -848,7 +954,13 @@ function alistar(){
    if((k==='data'||k==='lado')&&s[k]!==v)Object.assign(s,{fam:null,famN:'',tita:'',mot:'',pts:{},idade:0,papel:''});
    s[k]=v;if(k==='famN'){const t=POOL[s.lado].find(t=>nomes(t,t[2]).includes(v));s.fam=t?famDe(v,s.lado,t[0]):null;s.tita=''}pinta()});
   document.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{const a=e.dataset.a,d=+e.dataset.d,v=(s.pts[a]||0)+d;if(v>=0&&v<=3&&(d<0||gasto()<10))s.pts[a]=v;pinta()});
-  if(el('fsort'))on('fsort',()=>{if(sorteios()<1){msg='Sem sorteios. Escolha uma família livre.';return pinta()}let x=Math.random()*100;const t=POOL[s.lado].find(t=>(x-=t[1])<0),f=um(nomes(t,t[2]));guardarS(sorteios()-1);try{localStorage.setItem('aotrpg.sorteada',f)}catch(e){}s.famN=f;s.fam=famDe(f,s.lado,t[0]);s.tita='';pinta()});
+  if(el('fsort'))on('fsort',()=>{if(sorteios()<1){msg='Sem sorteios. Escolha uma família livre.';return pinta()}let x=Math.random()*100;const t=POOL[s.lado].find(t=>(x-=t[1])<0),f=um(nomes(t,t[2]));guardarS(sorteios()-1);try{localStorage.setItem('aotrpg.sorteada',f)}catch(e){}const r=el('roleta'),todos=POOL[s.lado].flatMap(t=>nomes(t,t[2]).map(n=>[n,t[0]]));let i=0;const seq=[...todos,...todos.slice(0,todos.findIndex(x=>x[0]===f&&x[1]===t[0])+1)];
+   document.querySelectorAll('button').forEach(b=>b.disabled=true);r.style.display='block';r.scrollIntoView({block:'center'});
+   const gira=()=>{if(el('roleta')!==r)return;const [n,tier]=seq[i],fim=++i===seq.length;r.textContent=n;r.style.color=r.style.borderColor=RARF[tier][1];
+    r.animate?.([{transform:'translateY(-40%)',opacity:.2},{transform:'none',opacity:1}],{duration:fim?400:70});
+    if(!fim)return setTimeout(gira,60+Math.max(0,i-seq.length+10)**2*4);
+    setTimeout(()=>{if(el('roleta')!==r)return;s.famN=f;s.fam=famDe(f,s.lado,t[0]);s.tita='';pinta()},1200)};
+   gira()});
   if(el('dado'))on('dado',()=>{s.nome=um(['Klaus','Greta','Otto','Liesel','Bruno','Frieda','Anton','Marta','Felix','Ingrid']);pinta()});
   on('back',()=>{if(!p)return home();p--;pinta()});
   on('ok',()=>{msg=falta(n);if(!msg){if(n==='Resumo')return fim();p++}pinta()});
@@ -856,7 +968,7 @@ function alistar(){
  function fim(){
   const A=attrs(),attr=Object.fromEntries(A.map(a=>[a,10+(s.pts[a]||0)]));if(s.tita){A.push('Domínio do Titã');attr['Domínio do Titã']=3}
   guardarS(Math.max(3,sorteios()));try{localStorage.removeItem('aotrpg.sorteada')}catch(e){}
-  const w=completarMundo({id:String(Date.now()),slot:vaga,nome:'Attack on Titan',genero:'Titãs',desc:'Mundo alternativo de Attack on Titan. '+(marley()?'Marley: eldiano de Liberio, fuzil e trincheiras, conflito de lealdade e preconceito. Não usa equipamento 3D, salvo se o obtiver na história.':'Paradis: vida dentro das muralhas e equipamento de manobra tridimensional.'),epoca:'Ano '+s.data,dif:'Normal',estilo:'Sombrio',ritmo:'Média',tema:{atributos:A,papel:{[A[1]]:'custo',[A[2]]:'vida',[A[3]]:'defesa'}},pj:{familia:{...s.fam,raridade:s.fam.original?'Original':RARF[s.fam.r][0]},nome:nomeFamilia(s.nome.trim(),s.fam),idade:String(s.idade),origem:s.papel,desc:resumo().slice(4,8).map(([a,b])=>a+': '+b).join('. '),attr,criacao:{data:+s.data,lado:s.lado,papel:s.papel,tita:s.tita,fimMaldicao:s.tita?+s.data+13:null,motivacao:s.mot,attrs:A}}});
+  const w=completarMundo({id:String(Date.now()),slot:vaga,nome:'Attack on Titan',genero:'Titãs',desc:'Mundo alternativo de Attack on Titan. '+(marley()&&s.data==='850'?'Guerreiro de Marley infiltrado em Paradis, com identidade secreta. Treina e luta com o equipamento de manobra tridimensional, sem treinamento de tiro em Paradis.':marley()?'Marley: eldiano de Liberio, fuzil e trincheiras, conflito de lealdade e preconceito. Não usa equipamento 3D, salvo se o obtiver na história.':'Paradis: vida dentro das muralhas e equipamento de manobra tridimensional.'),epoca:'Ano '+s.data,dif:'Normal',estilo:'Sombrio',ritmo:'Média',tema:{atributos:A,papel:{[A[1]]:'custo',[A[2]]:'vida',[A[3]]:'defesa'}},pj:{familia:{...s.fam,raridade:s.fam.original?'Original':RARF[s.fam.r][0]},nome:nomeFamilia(s.nome.trim(),s.fam),idade:String(s.idade),origem:s.papel,desc:resumo().slice(4,8).map(([a,b])=>a+': '+b).join('. '),attr,criacao:{data:+s.data,lado:s.lado,papel:s.papel,tita:s.tita,fimMaldicao:s.tita?+s.data+13:null,motivacao:s.mot,attrs:A}}});
   data.worlds.push(w);data.ult=w.id;save();view(w)
  }
  pinta()
@@ -1239,7 +1351,7 @@ function potencia(w,p,a){
  if((w.fome??100)<25){m*=.8;txt+=`${txt?', ':''}enfraquecido pela fome`}
  p.dano=Math.round(p.dano*m);p.forca=txt
 }
-function aplicar(w,ok,crit){const antes={o:w.opo?.vida,v:recursos(w).vida};
+function aplicar(w,ok,crit){if(ok&&w.pj.disputa)w.pj.disputa.nota+=w.pend?.crit?2:1;const antes={o:w.opo?.vida,v:recursos(w).vida};
  const p=w.pend,r=recursos(w);if(p.aplicado)return;p.aplicado=true;p.ok=ok;
  if(p.puxa){r.biju-=p.puxa;r.en=Math.min(maxE(w),r.en+p.puxa);p.teste+=` Puxou ${p.puxa} de chakra da bijuu (domínio: ${dominio(w)[3]}).`;if(Math.random()<dominio(w)[2]){r.vida=Math.max(1,r.vida-15);r.ferido='Corpo ferido pelo chakra da bijuu';p.teste+=' PERDEU O CONTROLE: a bijuu tomou conta por um momento e você perdeu 15 de vida.'}}
  if(p.item&&bolsa(w).inv[p.item]>0){usar(w,p.item);p.teste+=` Usou: ${p.item}.`}
@@ -1399,7 +1511,8 @@ async function turno(w){
  {const g=ganhar(w,n.itens_ganhos);if(g.length)w.log[w.log.length-1].t+=` Obteve: ${g.join(', ')}.`}if(n.em_combate===false)delete w.opo;lembrar(w,n.memoria);if(w.opo){w.opo.en=Math.max(0,w.opo.en-Math.max(0,Math.min(80,Math.round(+n.oponente_gasto)||0)));if(n.combate_fim===true)delete w.opo}condicoes(w,n.condicoes);{const g=Math.max(0,Math.min(2,Math.round(+n.aura_ganho)||0));if(g&&w.pj.attr['Aura assassina']<30){w.pj.attr['Aura assassina']=Math.min(30,w.pj.attr['Aura assassina']+g);w.log[w.log.length-1].t+=` Aura assassina +${g}.`}}registrar(w,n);evoluir(w);if(n.capitulo&&typeof n.capitulo.resumo==='string')(w.cap=w.cap||[]).push({titulo:String(n.capitulo.titulo||'Capítulo'),resumo:n.capitulo.resumo});mundoVivo(w,n);quests(w,n);if(n.estado&&typeof n.estado==='object'){if(n.estado.local&&n.estado.local!==w.estado?.local)delete w.estado?.regiao;w.estado={...w.estado,...n.estado}}if(Array.isArray(n.ganchos))w.ganchos=n.ganchos.filter(g=>typeof g==='string').slice(0,4);
  for(const x of w.log.slice(0,-1))delete x.o;delete w.pend;save()
 }
-function play(w,erro){
+function play(w,erro){const r=playBase(w,erro);cartaoDisputa(w);return r}
+function playBase(w,erro){
  explorar(w);
   document.body.dataset.obra=obra(w);
  if(!ehNaruto(w)&&!w.tema&&!w.pend&&ia().k&&!falhou.has(w.id))return adaptar(w);
